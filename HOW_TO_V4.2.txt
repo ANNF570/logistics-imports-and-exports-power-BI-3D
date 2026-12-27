@@ -1,0 +1,32 @@
+LOGISTICS 3D PRO v4.2  - small 2D tile that expands to a full-page 3D
+======================================================================
+
+HOW IT WORKS NOW
+ - The visual is made PAGE-SIZED (same size as your dashboard area, like your friend's version).
+ - Collapsed: it draws ONLY the 2D plan tile (no KPIs, no charts, no rotation) in a fixed spot.
+   Everything else is transparent, so your own charts and KPI cards stay exactly as you built them.
+ - Click the tile or the "3D view" button: the visual fills the whole page in 3D.
+   It has its own KPI strip, buttons, Rotate/Charts/3D-label toggles and a "Back to dashboard" button.
+
+SETUP (once)
+ 1. Import Logistics3D_Pro_v4.2.pbiviz (same ID: it upgrades the old one). Delete the friend's visual if present.
+ 2. Add the visual, drag it to cover the whole report area under the header (like your friend's: handles at the page corners).
+ 3. Leave a GAP in your own layout where the 2D tile should be (top-left works: about half the width, half the height).
+    Move your native KPI cards / charts so they do not sit on that gap.
+ 4. Tile position: select the visual > Format visual > "Tile position (when collapsed)":
+    Left %, Top %, Width %, Height %  (default 0, 0, 49, 54). Match it to your gap.
+ 5. Fill the field wells as before.
+
+THE Z-ORDER LIMIT (important, cannot be fixed inside a visual)
+ Power BI draws your native visuals ABOVE this visual when it is behind them. So:
+ - Collapsed: perfect. The tile shows through the gap, natives work normally.
+ - Expanded: while your mouse is on the visual Power BI shows it in front (full page).
+   If you move the mouse out it can drop behind the native visuals.
+ To keep the expanded view in front, use  Format tab > Bring to front  on the 3D visual.
+ Trade-off: while collapsed, a front visual covers the page, so clicks on the native charts under it are blocked
+ (they stay visible). If you need to click your native charts, keep it at the back and just keep the mouse on
+ the 3D while it is expanded. Slicers outside the visual's rectangle (the header Year slicer) always work.
+
+OTHER
+ - Small visual (under 640 x 400): shows the plain 2D plan only.
+ - Focus mode (the expand arrow of Power BI) opens the 3D directly.

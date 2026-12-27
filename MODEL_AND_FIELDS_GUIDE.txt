@@ -1,0 +1,198 @@
+LOGISTICS 3D PRO  -  MODEL, MEASURES AND FIELD WELLS  (step by step, for your exact tables)
+=============================================================================================
+Your tables: Calendar, DimCarrier, DimCompany, DimCountry, DimDate, DimEvent, DimMode, DimPort,
+DimProduct, FactDelays, FactShipments, FactShipments_messy_practice.
+
+WHY YOU SEE 0 / "-" IN THE VISUAL
+  1) No measures exist yet (Shipments, On-time % ... are measures, not columns).
+  2) Period holds a Date hierarchy (Year, Quarter, Month, Day) -> it must be ONE plain field.
+  3) Mode / Category / Direction / the measure wells are still empty.
+Fix = Part A (relationships) + Part B (measures) + Part C (drop fields) below.
+
+
+=====================================================================================
+PART A.  TABLE BY TABLE  -  what each table is for and how to connect it
+=====================================================================================
+Rule: relationship is MANY (fact side, "*") to ONE (dimension side, "1"), single direction
+(dimension filters fact). Model view: drag the dimension column onto the fact column.
+
+[FactShipments]   MAIN FACT TABLE (1.5M rows, one row = one shipment)   -> feeds the 3D visual
+   Columns the visual needs : mode_id, product_id, ship_date, trade_direction_india,
+                              weight_tonnes, freight_cost_usd, co2_kg, delay_days,
+                              delivery_performance
+   Other useful columns     : booking_date, arrival_date, delivery_date, carrier_id, origin_country_code,
+                              destination_country_code, origin_port_id, destination_port_id,
+                              shipper_id, consignee_id, total_landed_cost_usd, customs_clearance_days,
+                              damage_flag, disruption_event, status
+
+[DimMode]  (3 rows: M1 Sea, M2 Air, M3 Rail)                       -> Mode well
+   DimMode[mode_id]  ->  FactShipments[mode_id]            ACTIVE, one-to-many
+   Use column: mode_name
+
+[DimProduct]  (product list with category)                         -> Category well
+   DimProduct[product_id]  ->  FactShipments[product_id]   ACTIVE, one-to-many
+   Use column: category   (Food & Agri, Electronics, Metals ... = the sorting bins inside the factory)
+
+[DimDate]  (one row per day 2017-2026, has year, year_month, quarter ...)   -> Period well
+   DimDate[date]  ->  FactShipments[ship_date]             ACTIVE, one-to-many
+   DimDate[date]  ->  FactShipments[booking_date]          INACTIVE (dotted)  optional
+   DimDate[date]  ->  FactShipments[arrival_date]          INACTIVE (dotted)  optional
+   DimDate[date]  ->  FactShipments[delivery_date]         INACTIVE (dotted)  optional
+   Use column: year   (10 periods 2017..2026 = nice Play bar)  or  year_month (120 periods)
+   >> In your model picture I do NOT see a line from DimDate to FactShipments. Create it.
+   >> Then right click DimDate > "Mark as date table" > choose [date].
+   >> The extra [Calendar] table is not needed. Do not use it (two date tables confuse filters).
+      You may delete it (Model view > right click > Delete from model).
+
+[DimCarrier]  (carrier_id, carrier_name, mode_id, base_country_code)
+   DimCarrier[carrier_id]  ->  FactShipments[carrier_id]   ACTIVE
+   (DimMode[mode_id] -> DimCarrier[mode_id] is fine to keep.)
+   Use for native charts: top carriers by shipments / on-time %.
+
+[DimCountry]  (country_code, country_name, region ...)
+   DimCountry[country_code] -> FactShipments[origin_country_code]       ACTIVE
+   DimCountry[country_code] -> FactShipments[destination_country_code]  INACTIVE (dotted)
+   Use for native charts: origin / destination country, region.
+   TIP: delete the DimCountry -> DimCompany / DimPort / DimCarrier lines if you ever get an
+        "ambiguous path" error. A clean star (all dims connect only to the fact) is safest.
+
+[DimPort]  (port_id, port_name, port_type, city, latitude, longitude)
+   DimPort[port_id] -> FactShipments[origin_port_id]         ACTIVE
+   DimPort[port_id] -> FactShipments[destination_port_id]    INACTIVE (dotted)
+   Use for a map visual (latitude/longitude) or top ports.
+
+[DimCompany]  (company_id, company_name, company_type, size_class)
+   DimCompany[company_id] -> FactShipments[shipper_id]       ACTIVE
+   DimCompany[company_id] -> FactShipments[consignee_id]     INACTIVE (dotted)
+   Use for native charts: top shippers.
+
+[FactDelays]  (delay_id, shipment_id, delay_reason, delay_category, responsible_party,
+               delay_days, delay_cost_usd)  = only the delayed shipments
+   FactShipments[shipment_id]  <->  FactDelays[shipment_id]   ONE-TO-ONE, cross-filter: Both
+   (you already have this.)  Use for native charts: delay reason, responsible party, delay cost.
+
+[DimEvent]  (event_name, start_date, end_date, affected_modes, note)
+   Keep DISCONNECTED. Use it only as a small table/list on the page (COVID, Red Sea, ...).
+   (FactShipments[disruption_event] already tells which shipments hit an event.)
+
+[FactShipments_messy_practice]
+   Practice table for Power Query cleaning only. DELETE its relationship to FactShipments (or
+   remove the table from the model). It must NOT drive any visual here.
+
+If the 20 yearly CSV parts are loaded as separate tables, append them into ONE table named
+FactShipments (Power Query > Home > Append Queries), as you did.
+
+
+=====================================================================================
+PART B.  MEASURES  (create ONE at a time)
+=====================================================================================
+How: Model/Data view > click FactShipments > Home > "New measure" > paste ONE formula > Enter.
+Repeat for each. (Pasting several at once merges them and gives errors.)
+Names must match exactly (square brackets are part of the name when you use them later).
+
+1) Shipments
+Shipments = COUNTROWS ( FactShipments )
+
+2) Total Tonnes
+Total Tonnes = SUM ( FactShipments[weight_tonnes] )
+
+3) On-time %      (cancelled shipments have blank delivery_performance, so they are excluded)
+On-time % =
+DIVIDE (
+    CALCULATE ( COUNTROWS ( FactShipments ), FactShipments[delivery_performance] IN { "On time", "Early" } ),
+    CALCULATE ( COUNTROWS ( FactShipments ), FactShipments[delivery_performance] <> BLANK () )
+)
+   Then: click the measure > Measure tools > Format "Percentage", 1 decimal.
+
+4) Avg Delay Days  (average delay of the shipments that were actually late)
+Avg Delay Days =
+CALCULATE ( AVERAGE ( FactShipments[delay_days] ), FactShipments[delay_days] > 0 )
+   Format: Decimal number, 1 decimal.
+
+5) Freight Cost
+Freight Cost = SUM ( FactShipments[freight_cost_usd] )
+   Format: Currency $, or Whole number.
+
+6) CO2 Tonnes
+CO2 Tonnes = DIVIDE ( SUM ( FactShipments[co2_kg] ), 1000 )
+
+Extra measures for the native visuals next to the 3D one (optional, one at a time):
+
+Delayed Shipments % =
+DIVIDE ( CALCULATE ( COUNTROWS ( FactShipments ), FactShipments[delay_days] > 0 ), [Shipments] )
+
+Delay Events = COUNTROWS ( FactDelays )
+
+Delay Cost = SUM ( FactDelays[delay_cost_usd] )
+
+Avg Transit Days = AVERAGE ( FactShipments[actual_transit_days] )
+
+Freight per Tonne = DIVIDE ( [Freight Cost], [Total Tonnes] )
+
+Landed Cost = SUM ( FactShipments[total_landed_cost_usd] )
+
+
+=====================================================================================
+PART C.  WHAT TO DROP IN EACH BOX OF THE 3D VISUAL
+=====================================================================================
+(Select the 3D visual > Build visual pane. Drag from the Fields list. Do NOT click the little
+ date arrow; use the plain field.)
+
+ BOX in the visual            PUT THIS                                   NOTE
+ -------------------------    ----------------------------------------   ---------------------------
+ Period (year or YYYY-MM)     DimDate  >  year                            remove Quarter/Month/Day;
+                                                                          the Date hierarchy must go
+ Mode (Sea / Air / Rail)      DimMode  >  mode_name
+ Product category             DimProduct  >  category
+ Direction (Import / Export)  FactShipments  >  trade_direction_india
+ Shipments                    FactShipments  >  [Shipments]    (measure)
+ Tonnes (optional)            FactShipments  >  [Total Tonnes] (measure)
+ On-time % (0 to 1)           FactShipments  >  [On-time %]    (measure)
+ Avg delay days               FactShipments  >  [Avg Delay Days] (measure)
+ Freight cost (optional)      FactShipments  >  [Freight Cost] (measure)
+ CO2 tonnes (optional)        FactShipments  >  [CO2 Tonnes]   (measure)
+
+Measures have a little calculator icon; columns do not. If a measure well shows
+"Sum of ..." you dragged a column by mistake.
+
+Expected rows: 10 years x 3 modes x ~21 categories x 3 directions ~ 1,900 rows (fits the limit).
+
+WHAT EACH PART OF THE 3D SCENE SHOWS
+  KPI strip ................ totals of the selected period
+  Play bar bars ............ one per Period value (click = jump)
+  Ship / cranes / quay ..... Mode = Sea. Imports = unloading, Exports = loading
+  Aircraft / apron ......... Mode = Air
+  Train / gantry ........... Mode = Rail
+  Trucks, flatbeds ......... carry the cargo of the sea / air flow (counts scale with shipments)
+  Factory bins (inside) .... Product category (top 6 + Other), fill height = share of shipments
+  Vehicle click panel ...... Direction splits Import (inbound) / Export (outbound); "Other"
+                             (transit / third-country trade) is kept in totals, not in in/out
+
+
+=====================================================================================
+PART D.  OTHER VISUALS FOR THE SAME PAGE (normal Power BI visuals)
+=====================================================================================
+ Cards ................... [Shipments]  [On-time %]  [Avg Delay Days]  [Freight Cost]
+ Line chart .............. X = DimDate[year_month]   Y = [On-time %]
+ Clustered bar ........... Y = FactDelays[delay_reason]   X = [Delay Cost]
+ Donut ................... Legend = FactDelays[responsible_party]   Values = [Delay Events]
+ Bar (top 10) ............ Y = DimCarrier[carrier_name]   X = [Shipments]  (+ [On-time %] in tooltip)
+ Map ..................... DimPort[latitude], DimPort[longitude], Size = [Shipments]
+ Table ................... DimEvent[event_name], start_date, end_date, note  (no relationship)
+ Slicers ................. DimDate[year], DimMode[mode_name], DimProduct[category],
+                           FactShipments[trade_direction_india]
+ (Slicers filter the 3D visual too, because it is built from the same model.)
+
+
+=====================================================================================
+PART E.  QUICK CHECKLIST
+=====================================================================================
+ [ ] DimDate[date] -> FactShipments[ship_date] exists, DimDate marked as date table
+ [ ] DimMode, DimProduct, DimCarrier, DimCountry, DimPort, DimCompany related to the fact
+ [ ] FactShipments <-> FactDelays one-to-one
+ [ ] messy_practice table not connected; Calendar table not used
+ [ ] 6 base measures created (Shipments, Total Tonnes, On-time %, Avg Delay Days, Freight Cost, CO2 Tonnes)
+ [ ] Period = DimDate[year] only (no hierarchy)
+ [ ] All 10 wells filled as in Part C
+ If KPIs still show 0:  click a card with [Shipments] alone. If it shows 1,500,000 the model is OK
+ and the problem is only a well; if it shows blank/0, a relationship or table load is missing.

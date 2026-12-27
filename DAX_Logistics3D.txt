@@ -1,0 +1,32 @@
+// ===== Add each measure ONE AT A TIME (New measure, paste one block, Enter) =====
+// Assumes tables: FactShipments (all 20 files combined), DimMode
+// Relationship: DimMode[mode_id] (1) -> FactShipments[mode_id] (many)
+
+Shipments = COUNTROWS ( FactShipments )
+
+On-time % =
+VAR Delivered =
+    CALCULATE ( COUNTROWS ( FactShipments ), FactShipments[delivery_performance] <> "" )
+VAR OnTime =
+    CALCULATE (
+        COUNTROWS ( FactShipments ),
+        FactShipments[delivery_performance] IN { "On time", "Early" }
+    )
+RETURN
+    DIVIDE ( OnTime, Delivered )
+
+Avg Delay Days = CALCULATE ( AVERAGE ( FactShipments[delay_days] ), FactShipments[delay_days] > 0 )
+
+Freight Cost = SUM ( FactShipments[freight_cost_usd] )
+
+// ===== Field wells of the Logistics 3D visual =====
+// Mode                   -> DimMode[mode_name]
+// Shipments              -> [Shipments]
+// On-time % (0 to 1)     -> [On-time %]   (format as percentage is fine)
+// Avg delay days         -> [Avg Delay Days]
+// Freight cost           -> [Freight Cost]
+//
+// Expected values on the full 1.5M rows, no filters:
+//   Sea  976,093 shipments, on-time 58.6%, avg delay 5.5 d
+//   Air  473,056 shipments, on-time 84.3%, avg delay 1.9 d
+//   Rail  50,851 shipments, on-time 78.9%, avg delay 3.0 d
